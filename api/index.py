@@ -1,3 +1,4 @@
+from http.server import BaseHTTPRequestHandler
 import os
 import sys
 
@@ -9,6 +10,6 @@ if ROOT_DIR not in sys.path:
 from server import IntegratedServerHandler
 
 
-class handler(IntegratedServerHandler):
+class handler(IntegratedServerHandler, BaseHTTPRequestHandler):
     """Vercel Python Serverless Function entrypoint for Finango APIs."""
     pass
