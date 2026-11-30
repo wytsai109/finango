@@ -1,4 +1,5 @@
 from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs, urlencode
 import os
 import sys
 
@@ -12,4 +13,29 @@ from server import IntegratedServerHandler
 
 class handler(IntegratedServerHandler, BaseHTTPRequestHandler):
     """Vercel Python Serverless Function entrypoint for Finango APIs."""
-    pass
+
+    def _restore_original_path(self):
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query, keep_blank_values=True)
+        if "__api_path" in qs:
+            real_path = qs.pop("__api_path")[0]
+            if not real_path.startswith("/"):
+                real_path = "/" + real_path
+            remaining = urlencode(qs, doseq=True)
+            self.path = f"{real_path}?{remaining}" if remaining else real_path
+
+    def do_GET(self):
+        self._restore_original_path()
+        return super().do_GET()
+
+    def do_POST(self):
+        self._restore_original_path()
+        return super().do_POST()
+
+    def do_DELETE(self):
+        self._restore_original_path()
+        return super().do_DELETE()
+
+    def do_OPTIONS(self):
+        self._restore_original_path()
+        return super().do_OPTIONS()

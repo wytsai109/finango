@@ -15,7 +15,7 @@
     },
     {
       "source": "/api/:path*",
-      "destination": "/api/index"
+      "destination": "/api/index?__api_path=/api/:path*"
     }
   ]
 }
