@@ -1,0 +1,16 @@
+# Secrets & local user state (NEVER commit)
+.env
+alerts.json
+alert_logs.json
+alert_settings.json
+
+# Python virtual environment & caches
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Scratch / temporary files
+scratch/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/yahoo/:path*",
+      "destination": "https://tw.stock.yahoo.com/:path*"
+    },
+    {
+      "source": "/api/twse/:path*",
+      "destination": "https://www.twse.com.tw/:path*"
+    }
+  ]
+}

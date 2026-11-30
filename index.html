@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Finango 台美股盤勢與量化決策工作台 - 整合台股加權指數、櫃買指數、即時五檔委託、熱門漲跌榜、三大法人買賣超、資金潮汐、全球宏觀指標、DCF 估值模型與到價警報。">
+    <title>Finango | 台美股盤勢與量化決策工作台</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="styles.css?v=20261130-finango2">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Header -->
+        <header class="top-nav" id="main-header">
+            <div class="logo-group">
+                <div class="logo-icon">◈</div>
+                <div class="logo-text">
+                    <h1>Fin<span class="highlight">ango</span></h1>
+                    <span class="sub-logo">EQUITY &amp; QUANT DESK</span>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="tabs-nav" aria-label="系統導航分頁">
+                <button class="tab-btn active" id="tab-btn-trending" data-target="trending">
+                    熱門漲跌
+                </button>
+                <button class="tab-btn" id="tab-btn-institutional" data-target="institutional">
+                    三大法人
+                </button>
+                <button class="tab-btn" id="tab-btn-global" data-target="global">
+                    全球宏觀
+                </button>
+                <button class="tab-btn" id="tab-btn-tide" data-target="tide">
+                    資金潮汐
+                </button>
+                <button class="tab-btn" id="tab-btn-quote" data-target="quote">
+                    個股研報
+                </button>
+                <button class="tab-btn" id="tab-btn-watchlist" data-target="watchlist">
+                    自選股
+                    <span class="alert-count-badge" id="nav-fav-badge">0</span>
+                </button>
+                <button class="tab-btn" id="tab-btn-alerts" data-target="alerts">
+                    到價警報
+                    <span class="alert-count-badge" id="nav-alert-badge">0</span>
+                </button>
+            </nav>
+
+            <!-- Header Status & Clock -->
+            <div class="header-status-panel">
+                <div class="status-indicator" id="market-status-box" title="台灣證券交易所即時狀態">
+                    <span class="pulse-dot" id="market-dot"></span>
+                    <span class="status-label" id="market-status-text">市場判定中...</span>
+                </div>
+                <div class="daemon-indicator" id="daemon-status-box" title="背景定時警報輪詢服務">
+                    <span class="daemon-dot"></span>
+                    <span class="daemon-label">巡檢守護：運作中</span>
+                </div>
+                <div class="clock-box" id="clock-display">
+                    <span class="clock-time" id="clock">--:--:--</span>
+                    <span class="clock-tz">台北 (UTC+8)</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Taiwan Market Live Indices Ticker Bar -->
+        <div class="market-ticker-bar" id="market-ticker-bar">
+            <div class="ticker-col" id="ticker-taiex" onclick="switchTab('quote'); loadQuickQuote('^TWII');"
+                style="cursor: pointer;">
+                <span class="ticker-badge">集中市場</span>
+                <span class="ticker-name">加權指數 (TAIEX)</span>
+                <span class="ticker-price" id="t-taiex-price">--</span>
+                <span class="ticker-change" id="t-taiex-chg">--</span>
+            </div>
+            <div class="ticker-col" id="ticker-tpex" onclick="switchTab('quote'); loadQuickQuote('^TWOII');"
+                style="cursor: pointer;">
+                <span class="ticker-badge badge-otc">櫃買市場</span>
+                <span class="ticker-name">櫃買指數 (TPEx)</span>
+                <span class="ticker-price" id="t-tpex-price">--</span>
+                <span class="ticker-change" id="t-tpex-chg">--</span>
+            </div>
+            <div class="ticker-col ticker-hot-col" id="ticker-hot-stocks">
+                <span class="ticker-badge badge-hot">快速查看</span>
+                <div class="hot-stocks-marquee" id="hot-stocks-container">
+                    <button class="hot-item" onclick="switchTab('quote'); loadQuickQuote('8299');">群聯 8299</button>
+                    <button class="hot-item" onclick="switchTab('quote'); loadQuickQuote('2330');">台積電 2330</button>
+                    <button class="hot-item" onclick="switchTab('quote'); loadQuickQuote('2454');">聯發科 2454</button>
+                    <button class="hot-item" onclick="switchTab('quote'); loadQuickQuote('2492');">華新科 2492</button>
+                    <button class="hot-item" onclick="switchTab('quote'); loadQuickQuote('2603');">長榮 2603</button>
+                </div>
+            </div>
+            <div class="ticker-sync-tag">⚡ 盤中即時連線 (上市+上櫃1970檔支援)</div>
+        </div>
+
+        <!-- Main Content Area -->
+        <main class="content-area" id="main-content">
+
+            <!-- TAB 1: 即時熱門榜 & 漲跌排行 (四大象限) -->
+            <section id="trending" class="tab-pane active" aria-labelledby="tab-btn-trending">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>台股盤中全象限排行總覽 (成交量 / 成交值 / 強勢漲停 / 弱勢跌幅)</h2>
+                        <p class="section-subtitle" id="trending-time">即時連線更新中...</p>
+                    </div>
+                    <div class="section-actions">
+                        <button class="btn btn-secondary" id="btn-refresh-trending" onclick="fetchAllTrending()">
+                            <span class="btn-icon">🔄</span> 刷新全榜單
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 全市場每日 AI 多空決策雷達 (Market Radar: Top 5 Buys & Top 5 Sell Alerts) -->
+                <div class="panel-card market-radar-panel" id="market-radar-section">
+                    <div class="card-header border-gold">
+                        <div class="header-left">
+                            <span class="card-tag tag-gold">AI RADAR</span>
+                            <h3>全市場每日 AI 多空決策雷達 (Core 15 核心台股實戰選股)</h3>
+                        </div>
+                        <div class="header-right-meta">
+                            <span class="card-note" id="radar-updated-time">掃描更新中...</span>
+                            <button class="btn btn-sm btn-secondary" onclick="loadMarketRadar(true)" title="重新掃描全市場雷達">
+                                <span class="btn-icon">⚡</span> 重新掃描
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="radar-content-wrap">
+                        <div class="radar-grid-duo">
+                            <!-- Left: Top 5 Buy Picks -->
+                            <div class="radar-col radar-col-buy">
+                                <div class="radar-col-header bg-green-tint">
+                                    <div class="radar-col-title text-green">
+                                        <span class="radar-col-icon">🟢</span> 今日推薦買入 Top 5
+                                    </div>
+                                    <span class="radar-col-desc">多因子強勢共振 · 具備安全邊際</span>
+                                </div>
+                                <div class="radar-items-list" id="radar-buys-list">
+                                    <div class="loading-state">量化雷達高速掃描買入訊號中...</div>
+                                </div>
+                            </div>
+
+                            <!-- Right: Top 5 Sell / Defense Alerts -->
+                            <div class="radar-col radar-col-sell">
+                                <div class="radar-col-header bg-red-tint">
+                                    <div class="radar-col-title text-red">
+                                        <span class="radar-col-icon">🔴</span> 今日避險賣出警戒 Top 5
+                                    </div>
+                                    <span class="radar-col-desc">跌破支撐防守 · 動能疲弱警戒</span>
+                                </div>
+                                <div class="radar-items-list" id="radar-sells-list">
+                                    <div class="loading-state">量化雷達高速掃描賣出警報中...</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="trending-grid-quad">
+                    <!-- Volume Ranking -->
+                    <div class="panel-card">
+                        <div class="card-header border-orange">
+                            <div class="header-left">
+                                <span class="card-tag">VOL</span>
+                                <h3>成交量排行 (Top 20)</h3>
+                            </div>
+                            <span class="card-note">單位：張</span>
+                        </div>
+                        <div class="table-container" id="trending-volume-table">
+                            <div class="loading-state">載入即時成交量榜單中...</div>
+                        </div>
+                    </div>
+
+                    <!-- Turnover Ranking -->
+                    <div class="panel-card">
+                        <div class="card-header border-cyan">
+                            <div class="header-left">
+                                <span class="card-tag tag-cyan">VAL</span>
+                                <h3>成交值排行 (Top 20)</h3>
+                            </div>
+                            <span class="card-note">單位：億元</span>
+                        </div>
+                        <div class="table-container" id="trending-turnover-table">
+                            <div class="loading-state">載入即時成交值榜單中...</div>
+                        </div>
+                    </div>
+
+                    <!-- Top Gainers Ranking -->
+                    <div class="panel-card">
+                        <div class="card-header border-green">
+                            <div class="header-left">
+                                <span class="card-tag tag-green">GAIN</span>
+                                <h3>今日強勢漲幅榜 (含漲停)</h3>
+                            </div>
+                            <span class="card-note">多頭焦點</span>
+                        </div>
+                        <div class="table-container" id="trending-gainers-table">
+                            <div class="loading-state">載入強勢飆股榜單中...</div>
+                        </div>
+                    </div>
+
+                    <!-- Top Losers Ranking -->
+                    <div class="panel-card">
+                        <div class="card-header border-red">
+                            <div class="header-left">
+                                <span class="card-tag tag-red">LOSS</span>
+                                <h3>今日弱勢跌幅榜 (含跌停)</h3>
+                            </div>
+                            <span class="card-note">空方避險</span>
+                        </div>
+                        <div class="table-container" id="trending-losers-table">
+                            <div class="loading-state">載入弱勢跌幅榜單中...</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: 三大法人籌碼 (Institutional) -->
+            <section id="institutional" class="tab-pane" aria-labelledby="tab-btn-institutional">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>三大法人主力籌碼大買大賣追蹤 (盤後數據)</h2>
+                        <p class="section-subtitle" id="inst-date">資料更新日期：載入中...</p>
+                    </div>
+                    <div class="section-actions">
+                        <button class="btn btn-secondary" id="btn-refresh-inst" onclick="fetchInstitutionalData()">
+                            <span class="btn-icon">🔄</span> 重新整理
+                        </button>
+                    </div>
+                </div>
+
+                <div class="institutional-grid">
+                    <div class="investor-column">
+                        <div class="investor-header foreign-header">
+                            <span class="inv-icon">🌍</span>
+                            <div>
+                                <h3>外資及陸資</h3>
+                                <span class="inv-desc">國際資金動向指標</span>
+                            </div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-green">▲ 買超前 15 名</div>
+                            <div class="table-container" id="foreign-buy-table">載入中...</div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-red">▼ 賣超前 15 名</div>
+                            <div class="table-container" id="foreign-sell-table">載入中...</div>
+                        </div>
+                    </div>
+
+                    <div class="investor-column">
+                        <div class="investor-header trust-header">
+                            <span class="inv-icon">🏛️</span>
+                            <div>
+                                <h3>投信</h3>
+                                <span class="inv-desc">本土內資認養重倉指標</span>
+                            </div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-green">▲ 買超前 15 名</div>
+                            <div class="table-container" id="trust-buy-table">載入中...</div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-red">▼ 賣超前 15 名</div>
+                            <div class="table-container" id="trust-sell-table">載入中...</div>
+                        </div>
+                    </div>
+
+                    <div class="investor-column">
+                        <div class="investor-header dealer-header">
+                            <span class="inv-icon">⚡</span>
+                            <div>
+                                <h3>自營商</h3>
+                                <span class="inv-desc">券商自營部短線操作</span>
+                            </div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-green">▲ 買超前 15 名</div>
+                            <div class="table-container" id="dealer-buy-table">載入中...</div>
+                        </div>
+                        <div class="panel-card">
+                            <div class="card-subhead text-red">▼ 賣超前 15 名</div>
+                            <div class="table-container" id="dealer-sell-table">載入中...</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: 全球宏觀市場 (Bloomberg Watchlist) -->
+            <section id="global" class="tab-pane" aria-labelledby="tab-btn-global">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>全球宏觀資產與核心市場儀表板 (Global Macro Watchlist)</h2>
+                        <p class="section-subtitle" id="global-last-update">即時匯總美股四大指數、大宗商品、加密貨幣與債券殖利率</p>
+                    </div>
+                    <div class="section-actions">
+                        <button class="btn btn-secondary" id="btn-refresh-global" onclick="fetchGlobalWatchlist()">
+                            <span class="btn-icon">🔄</span> 更新國際行情
+                        </button>
+                    </div>
+                </div>
+
+                <div class="global-cards-grid" id="global-cards-container">
+                    <div class="loading-state">載入全球金融資產即時數據中...</div>
+                </div>
+
+                <!-- FRED Macroeconomic Indicators (Integrated from Bloomberg Terminal) -->
+                <div class="panel-card fred-macro-panel" id="fred-macro-panel">
+                    <div class="card-header border-cyan">
+                        <div class="header-left">
+                            <span class="card-tag tag-cyan">FRED MACRO</span>
+                            <h3>美國聯準會核心總體經濟指標 (Federal Reserve Economic Data)</h3>
+                        </div>
+                        <span class="card-note" id="fred-last-update">聖路易聯儲 FRED 官方數據庫連線中...</span>
+                    </div>
+                    <div class="fred-cards-grid" id="fred-cards-container">
+                        <div class="loading-state">載入聯準會基準利率、CPI 通膨、失業率與殖利率利差中...</div>
+                    </div>
+                </div>
+
+                <div class="panel-card macro-brief-card">
+                    <div class="card-header border-purple">
+                        <div class="header-left">
+                            <span class="card-tag tag-purple">INSIGHT</span>
+                            <h3>宏觀市場速報與台美聯動解析</h3>
+                        </div>
+                    </div>
+                    <div class="macro-insight-content" id="macro-insight-box">
+                        <div class="insight-item">
+                            <span class="insight-label">台美聯動核心：</span>
+                            <span class="insight-desc">台積電 ADR (TSM) 與那斯達克指數高度連動，常為次日台股開盤電子權值風向球。</span>
+                        </div>
+                        <div class="insight-item">
+                            <span class="insight-label">避險與資金偏好：</span>
+                            <span class="insight-desc">觀察恐慌指數 (VIX) 是否突破 20 警報門檻，以及美債 10
+                                年期殖利率與美元指數走勢對新興市場外資流向之壓制效應。</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: 臺灣三大法人資金潮汐 · 110大產業板塊資金數據 (Sector Capital Tide) -->
+            <section id="tide" class="tab-pane" aria-labelledby="tab-btn-tide">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>臺灣三大法人資金潮汐 · 110大產業板塊資金流向數據</h2>
+                        <p class="section-subtitle">
+                            資料日期：<strong id="tide-data-date" class="text-orange">連線載入中...</strong> | 每日約 19:00 自動更新 |
+                            監控全市場 110 大族群 5日/今日/20日 三大法人累計淨買賣超與核心成分股
+                        </p>
+                    </div>
+                    <div class="section-actions tide-actions">
+                        <div class="sentiment-box" title="整體市場板塊看多看空比例">
+                            <span class="sentiment-label bullish" id="sentiment-bull">看多 50%</span>
+                            <div class="sentiment-track">
+                                <div class="sentiment-fill" id="sentiment-fill" style="width: 50%;"></div>
+                            </div>
+                            <span class="sentiment-label bearish" id="sentiment-bear">50% 看空</span>
+                        </div>
+                        <div class="search-wrap tide-search-wrap">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="tide-search-input" placeholder="過濾族群或成分股代碼..."
+                                oninput="handleTideSearch(this.value)">
+                        </div>
+                        <button class="btn btn-secondary" onclick="loadTideData(true)" title="重新整理資金數據">
+                            <span class="btn-icon">🔄</span> 重整數據
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Top State KPI Cards -->
+                <div class="tide-kpi-grid">
+                    <div class="tide-kpi-card active-filter" id="sc-all" onclick="filterTideState(null)">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">📊</span>
+                            <span class="kpi-title">全部板塊</span>
+                        </div>
+                        <div class="kpi-value text-cyan" id="count-all">110</div>
+                        <div class="kpi-sub">全市場 110 個產業分類</div>
+                    </div>
+                    <div class="tide-kpi-card rising" id="sc-rising" onclick="filterTideState('rising')">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">🌊</span>
+                            <span class="kpi-title">漲潮板塊 (Leading)</span>
+                        </div>
+                        <div class="kpi-value text-red" id="count-rising">0</div>
+                        <div class="kpi-sub">法人加速湧入，動能強勁</div>
+                    </div>
+                    <div class="tide-kpi-card rotating" id="sc-rotating" onclick="filterTideState('rotating')">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">🔄</span>
+                            <span class="kpi-title">輪動板塊 (Weakening)</span>
+                        </div>
+                        <div class="kpi-value text-orange" id="count-rotating">0</div>
+                        <div class="kpi-sub">資金流入但動能略趨緩</div>
+                    </div>
+                    <div class="tide-kpi-card watching" id="sc-watching" onclick="filterTideState('watching')">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">👀</span>
+                            <span class="kpi-title">觀望板塊 (Improving)</span>
+                        </div>
+                        <div class="kpi-value text-blue" id="count-watching">0</div>
+                        <div class="kpi-sub">底部資金悄悄回補/位移</div>
+                    </div>
+                    <div class="tide-kpi-card ebbing" id="sc-ebbing" onclick="filterTideState('ebbing')">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">📉</span>
+                            <span class="kpi-title">退潮板塊 (Lagging)</span>
+                        </div>
+                        <div class="kpi-value text-green" id="count-ebbing">0</div>
+                        <div class="kpi-sub">法人資金持續淨流出</div>
+                    </div>
+                    <div class="tide-kpi-card contra" id="sc-contra">
+                        <div class="kpi-top">
+                            <span class="kpi-icon">⚓</span>
+                            <span class="kpi-title">逆勢突圍焦點</span>
+                        </div>
+                        <div class="kpi-value text-yellow" id="contra-info" style="font-size:1.05rem;margin-top:4px;">
+                            統計中...</div>
+                        <div class="kpi-sub">今日單日動能逆勢加速最強</div>
+                    </div>
+                </div>
+
+                <!-- Selected Sector Deep-Dive Banner -->
+                <div id="selected-sector-box" class="selected-sector-banner" style="display: none;">
+                    <div class="sel-banner-main">
+                        <div class="sel-banner-title-row">
+                            <div class="sel-badge-wrap">
+                                <span class="sel-name" id="sel-sector-name">AI 晶片封測</span>
+                                <span class="sel-tag" id="sel-sector-tag">🌊 漲潮</span>
+                            </div>
+                            <div class="sel-metrics" id="sel-stats-row"></div>
+                        </div>
+                        <div class="sel-stocks-wrap">
+                            <span class="sel-stocks-lbl">📌 核心成分股 (點擊代碼立即開啟即時報價、五檔委託與 DCF 估值研報)：</span>
+                            <div class="sel-stocks-chips" id="sel-stocks-chips"></div>
+                        </div>
+                    </div>
+                    <button class="sel-close-btn" onclick="clearSelectedSector()" title="關閉詳細面板">✕</button>
+                </div>
+
+                <!-- Main Data Table Container -->
+                <div class="panel-card tide-table-card">
+                    <div class="card-header border-orange">
+                        <div class="header-left">
+                            <span class="card-tag tag-orange">CAPITAL FLOW</span>
+                            <h3 id="tide-table-title">110 大產業板塊三大法人資金數據明細表</h3>
+                        </div>
+                        <div class="header-right">
+                            <span class="card-note" id="tide-total-sectors">共 110 個板塊</span>
+                        </div>
+                    </div>
+                    <div class="table-container tide-table-container">
+                        <table class="bloomberg-table tide-table" id="tide-data-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 50px; text-align: center;">排名</th>
+                                    <th style="width: 170px;">產業板塊族群</th>
+                                    <th style="width: 100px; text-align: center;">輪動狀態</th>
+                                    <th style="width: 150px; text-align: right;">近5日淨買超 (億)</th>
+                                    <th style="width: 130px; text-align: right;">今日動能 (億)</th>
+                                    <th style="width: 130px; text-align: right;">近20日總量 (億)</th>
+                                    <th style="width: 110px; text-align: right;">5日累計漲跌</th>
+                                    <th>核心成分股 (點選直達個股研報)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tide-table-body">
+                                <tr>
+                                    <td colspan="8" class="loading-state">⏳ 載入全市場三大法人板塊資金流向數據中...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: 個股五檔與估值研報 (支援中文名稱與代碼智慧搜尋) -->
+            <section id="quote" class="tab-pane" aria-labelledby="tab-btn-quote">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>個股即時行情、五檔買賣委託、技術走勢與 DCF 估值研報</h2>
+                        <p class="section-subtitle">支援輸入台股中文名稱 (如:
+                            <strong>群聯</strong>、<strong>聯發科</strong>、<strong>台積電</strong>) 或代碼 (如:
+                            <strong>8299</strong>, <strong>2330</strong>) 及美股
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Smart Search with Autocomplete Dropdown -->
+                <div class="quote-search-panel">
+                    <div class="search-input-group autocomplete-wrap">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="quote-search-input"
+                            placeholder="輸入台股名稱 (例如: 群聯、聯發科、長榮) 或代碼 (例如: 8299, 2330, NVDA)..." value="8299"
+                            autocomplete="off">
+                        <button class="btn btn-primary" id="btn-search-quote" onclick="searchStockQuote()">
+                            查詢研報
+                        </button>
+                        <!-- Autocomplete Dropdown Menu -->
+                        <div class="search-dropdown" id="search-dropdown"></div>
+                    </div>
+
+                    <div class="quick-tickers">
+                        <span class="quick-label">熱門監控代碼：</span>
+                        <button class="ticker-pill active" onclick="loadQuickQuote('8299')">8299 群聯 (OTC)</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('2330')">2330 台積電</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('2454')">2454 聯發科</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('2492')">2492 華新科</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('2603')">2603 長榮</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('NVDA')">NVDA 輝達</button>
+                        <button class="ticker-pill" onclick="loadQuickQuote('TSM')">TSM 台積ADR</button>
+                    </div>
+                </div>
+
+                <!-- Quote Details Layout -->
+                <div class="quote-detail-layout" id="quote-detail-area">
+                    <!-- Left: Realtime Price & Five-Depth Order Book & Valuation Stats -->
+                    <div class="quote-left-panel">
+                        <!-- Hero Stock Card -->
+                        <div class="panel-card stock-hero-card">
+                            <div class="stock-title-row">
+                                <div>
+                                    <div class="stock-name-badge-group">
+                                        <h3 class="stock-display-name" id="q-name">群聯</h3>
+                                        <span class="market-type-pill" id="q-market-type">TPEx 上櫃</span>
+                                    </div>
+                                    <span class="stock-display-symbol" id="q-symbol">8299.TWO</span>
+                                </div>
+                                <div class="action-btn-group">
+                                    <button class="btn btn-fav-toggle" id="btn-toggle-fav"
+                                        onclick="toggleCurrentFavorite()">
+                                        <span id="fav-icon">⭐</span> <span id="fav-text">加入自選</span>
+                                    </button>
+                                    <button class="btn btn-alert-trigger" id="btn-quote-add-alert"
+                                        onclick="openAlertModalForCurrent()">
+                                        <span class="btn-icon">🔔</span> 設為警報
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="stock-price-row">
+                                <div class="price-huge" id="q-price">--</div>
+                                <div class="change-tag-large" id="q-change-badge">--</div>
+                            </div>
+
+                            <div class="metrics-grid">
+                                <div class="metric-item">
+                                    <span class="metric-title">昨收價</span>
+                                    <span class="metric-val" id="q-prev">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">今日開盤</span>
+                                    <span class="metric-val" id="q-open">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">今日最高</span>
+                                    <span class="metric-val" id="q-high">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">今日最低</span>
+                                    <span class="metric-val" id="q-low">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">今日成交量</span>
+                                    <span class="metric-val" id="q-vol">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">本益比 (PE)</span>
+                                    <span class="metric-val" id="q-pe">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">總市值</span>
+                                    <span class="metric-val" id="q-mktcap">--</span>
+                                </div>
+                                <div class="metric-item">
+                                    <span class="metric-title">52週最高/最低</span>
+                                    <span class="metric-val" id="q-52range">--</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- AI 綜合買賣決策評級與實戰點位指引 (Multi-Factor Decision Card) -->
+                        <div class="panel-card decision-card" id="stock-decision-card">
+                            <div class="card-header border-emerald">
+                                <div class="header-left">
+                                    <span class="card-tag tag-emerald">AI DECISION</span>
+                                    <h3>AI 綜合買賣決策評級與點位指引</h3>
+                                </div>
+                                <span class="card-note" id="dec-updated-time">即時量化演算</span>
+                            </div>
+
+                            <div class="decision-card-body">
+                                <!-- Top Score & Rating Hero Row -->
+                                <div class="decision-hero-row">
+                                    <div class="decision-rating-box">
+                                        <span class="decision-sublabel">綜合量化決策評級</span>
+                                        <div class="decision-badge badge-strong-buy" id="dec-rating-badge">強力買進</div>
+                                    </div>
+                                    <div class="decision-score-box">
+                                        <div class="score-display">
+                                            <span class="score-num" id="dec-score-num">--</span>
+                                            <span class="score-total">/ 100</span>
+                                        </div>
+                                        <div class="score-meter-wrap">
+                                            <div class="score-meter-fill" id="dec-score-fill" style="width: 50%;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Action Plan Banner -->
+                                <div class="decision-action-box" id="dec-action-box">
+                                    <span class="action-icon">🎯</span>
+                                    <span class="action-text" id="dec-action-plan">多因子量化評估中...</span>
+                                </div>
+
+                                <!-- 4 Precise Key Price Levels (建議進場、目標停利、紀律停損、風報比) -->
+                                <div class="decision-prices-quad">
+                                    <div class="price-quad-item border-entry">
+                                        <span class="quad-label">建議進場點</span>
+                                        <span class="quad-val text-cyan" id="dec-entry-price">--</span>
+                                        <span class="quad-sub" id="dec-entry-sub">回測關鍵支撐</span>
+                                    </div>
+                                    <div class="price-quad-item border-target">
+                                        <span class="quad-label">目標停利價</span>
+                                        <span class="quad-val text-red" id="dec-target-price">--</span>
+                                        <span class="quad-sub text-red" id="dec-target-pct">--%</span>
+                                    </div>
+                                    <div class="price-quad-item border-stop">
+                                        <span class="quad-label">紀律停損價</span>
+                                        <span class="quad-val text-green" id="dec-stop-price">--</span>
+                                        <span class="quad-sub text-green" id="dec-stop-pct">--%</span>
+                                    </div>
+                                    <div class="price-quad-item border-rr">
+                                        <span class="quad-label">風險報酬比</span>
+                                        <span class="quad-val text-gold" id="dec-rr-ratio">--</span>
+                                        <span class="quad-sub" id="dec-rr-eval">盈虧評估</span>
+                                    </div>
+                                </div>
+
+                                <!-- 4-Factor Radar Breakdown Bars -->
+                                <div class="decision-factors-list">
+                                    <div class="factor-row">
+                                        <span class="factor-name">趨勢形態 (30%)</span>
+                                        <div class="factor-bar-track">
+                                            <div class="factor-bar-fill" id="dec-factor-trend" style="width: 50%;">
+                                            </div>
+                                        </div>
+                                        <span class="factor-score" id="dec-score-trend">--分</span>
+                                    </div>
+                                    <div class="factor-row">
+                                        <span class="factor-name">量價動能 (25%)</span>
+                                        <div class="factor-bar-track">
+                                            <div class="factor-bar-fill" id="dec-factor-momentum" style="width: 50%;">
+                                            </div>
+                                        </div>
+                                        <span class="factor-score" id="dec-score-momentum">--分</span>
+                                    </div>
+                                    <div class="factor-row">
+                                        <span class="factor-name">指標共振 (25%)</span>
+                                        <div class="factor-bar-track">
+                                            <div class="factor-bar-fill" id="dec-factor-macd" style="width: 50%;"></div>
+                                        </div>
+                                        <span class="factor-score" id="dec-score-macd">--分</span>
+                                    </div>
+                                    <div class="factor-row">
+                                        <span class="factor-name">估值防守 (20%)</span>
+                                        <div class="factor-bar-track">
+                                            <div class="factor-bar-fill" id="dec-factor-valuation" style="width: 50%;">
+                                            </div>
+                                        </div>
+                                        <span class="factor-score" id="dec-score-valuation">--分</span>
+                                    </div>
+                                </div>
+
+                                <!-- Narrative Decision Bullets -->
+                                <div class="decision-reasons-box">
+                                    <span class="reasons-title">核心量化依據：</span>
+                                    <ul class="reasons-list" id="dec-reasons-list">
+                                        <li>數據計算中...</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Real-time 5-Depth Order Book (台股即時五檔委買委賣盤) -->
+                        <div class="panel-card order-book-card" id="order-book-card">
+                            <div class="card-header border-cyan">
+                                <div class="header-left">
+                                    <span class="card-tag tag-cyan">DEPTH</span>
+                                    <h3>盤中即時五檔委買委賣報價 (Best 5 Bids & Asks)</h3>
+                                </div>
+                                <span class="card-note" id="order-book-time">單位：張</span>
+                            </div>
+
+                            <div class="order-book-body">
+                                <div class="order-book-table-wrap">
+                                    <!-- Bids Column (買盤) -->
+                                    <div class="depth-column bids-col">
+                                        <div class="depth-col-header text-green">委買五檔 (Bids)</div>
+                                        <div class="depth-list" id="bids-list">
+                                            <div class="depth-row"><span>--</span><span>--</span></div>
+                                        </div>
+                                        <div class="depth-total-row">
+                                            <span>委買總量</span>
+                                            <span class="text-green" id="total-bid-vol">0 張</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Divider -->
+                                    <div class="depth-divider"></div>
+
+                                    <!-- Asks Column (賣盤) -->
+                                    <div class="depth-column asks-col">
+                                        <div class="depth-col-header text-red">委賣五檔 (Asks)</div>
+                                        <div class="depth-list" id="asks-list">
+                                            <div class="depth-row"><span>--</span><span>--</span></div>
+                                        </div>
+                                        <div class="depth-total-row">
+                                            <span>委賣總量</span>
+                                            <span class="text-red" id="total-ask-vol">0 張</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Bid vs Ask Power Ratio Bar -->
+                                <div class="power-bar-wrap">
+                                    <div class="power-bar-label">
+                                        <span class="text-green" id="bid-ratio-text">買盤 --%</span>
+                                        <span class="power-title">五檔委託買賣力量對比</span>
+                                        <span class="text-red" id="ask-ratio-text">賣盤 --%</span>
+                                    </div>
+                                    <div class="power-bar-track">
+                                        <div class="power-bar-fill-bid" id="power-bar-bid" style="width: 50%;"></div>
+                                        <div class="power-bar-fill-ask" id="power-bar-ask" style="width: 50%;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- DCF Valuation Model (Bloomberg Analytics) -->
+                        <div class="panel-card dcf-card">
+                            <div class="card-header border-gold">
+                                <div class="header-left">
+                                    <span class="card-tag tag-gold">VALUATION</span>
+                                    <h3>DCF 內在現金流折現估值模型</h3>
+                                </div>
+                            </div>
+                            <div class="dcf-content" id="q-dcf-box">
+                                <div class="dcf-stat-row">
+                                    <div class="dcf-stat-col">
+                                        <span class="dcf-sublabel">模型估算合理公允價</span>
+                                        <div class="dcf-value" id="dcf-fair-val">計算中...</div>
+                                    </div>
+                                    <div class="dcf-stat-col">
+                                        <span class="dcf-sublabel">安全邊際折溢價</span>
+                                        <div class="dcf-value" id="dcf-safety-margin">--</div>
+                                    </div>
+                                    <div class="dcf-stat-col">
+                                        <span class="dcf-sublabel">估值結論評級</span>
+                                        <div class="dcf-status-badge" id="dcf-status-tag">--</div>
+                                    </div>
+                                </div>
+                                <p class="dcf-disclaimer">※ 基於自由現金流 (FCF) 5年投影、8%預期成長率與9%折現率之現金流折現定價模型。</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Interactive Canvas Chart & Quant Strategy Lab -->
+                    <div class="quote-right-panel">
+                        <div class="panel-card chart-panel-card">
+                            <div class="card-header">
+                                <div class="header-left">
+                                    <span class="card-tag">CHART</span>
+                                    <h3>歷史收盤走勢與區間震盪分析</h3>
+                                </div>
+                                <div class="period-selector" id="chart-period-btns">
+                                    <button class="btn-period" onclick="changeChartPeriod('1mo', this)">1個月</button>
+                                    <button class="btn-period active"
+                                        onclick="changeChartPeriod('3mo', this)">3個月</button>
+                                    <button class="btn-period" onclick="changeChartPeriod('6mo', this)">半年</button>
+                                    <button class="btn-period" onclick="changeChartPeriod('1y', this)">1年</button>
+                                </div>
+                            </div>
+                            <div class="canvas-chart-wrapper">
+                                <canvas id="stock-canvas" width="800" height="380"></canvas>
+                                <div class="chart-tooltip" id="chart-tooltip"></div>
+                            </div>
+                        </div>
+
+                        <!-- Quant Strategy Backtest & Diagnostic Panel (Integrated from Quan System) -->
+                        <div class="panel-card quant-backtest-card" id="quant-backtest-card">
+                            <div class="card-header border-purple">
+                                <div class="header-left">
+                                    <span class="card-tag tag-purple">QUANT LAB</span>
+                                    <h3>量化策略歷史回測與勝率診斷室 (Alpha Strategy Diagnostic)</h3>
+                                </div>
+                                <div class="quant-controls-bar">
+                                    <div class="quant-ctrl-group">
+                                        <label for="quant-strategy-select" class="ctrl-label">策略模型：</label>
+                                        <select id="quant-strategy-select" class="quant-select"
+                                            onchange="onQuantStrategyChange(this.value)">
+                                            <option value="ma_cross">📈 雙均線突破 (5MA / 20MA Cross)</option>
+                                            <option value="rsi">📉 RSI 超賣反轉 (RSI 14 30/70)</option>
+                                            <option value="kd">⚡ KD 隨機指標黃金交叉 (KD 9,3,3)</option>
+                                            <option value="bollinger">🌊 布林通道軌道突破 (Bollinger Bands)</option>
+                                            <option value="macd">🎯 MACD 趨勢柱狀體交叉 (MACD 12,26,9)</option>
+                                        </select>
+                                    </div>
+                                    <div class="quant-ctrl-group">
+                                        <label class="ctrl-label">回測區間：</label>
+                                        <div class="period-selector quant-period-selector" id="quant-period-btns">
+                                            <button class="btn-period"
+                                                onclick="changeQuantPeriod('6mo', this)">半年</button>
+                                            <button class="btn-period active"
+                                                onclick="changeQuantPeriod('1y', this)">1年</button>
+                                            <button class="btn-period"
+                                                onclick="changeQuantPeriod('2y', this)">2年</button>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-primary btn-quant-run" onclick="triggerQuantBacktest()">
+                                        <span>⚡</span> 執行回測
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="quant-body" id="quant-body-content">
+                                <!-- Realtime Signal Diagnostic Banner -->
+                                <div class="quant-signal-banner" id="quant-signal-banner">
+                                    <div class="signal-header-row">
+                                        <div class="signal-badge-wrap">
+                                            <span class="signal-badge-title">當前策略診斷訊號：</span>
+                                            <span class="quant-signal-pill" id="quant-signal-pill">載入中...</span>
+                                        </div>
+                                        <div class="signal-support-res">
+                                            <span>20日波段支撐：<strong id="quant-support-val"
+                                                    class="text-green">--</strong></span>
+                                            <span class="pipe-sep">|</span>
+                                            <span>波段壓力：<strong id="quant-resistance-val"
+                                                    class="text-red">--</strong></span>
+                                        </div>
+                                    </div>
+                                    <div class="signal-reason-box" id="quant-signal-reason">
+                                        正在執行量化指標演算與策略回測...
+                                    </div>
+                                    <div class="signal-patterns-wrap" id="quant-patterns-wrap">
+                                        <!-- Patterns pills injected here -->
+                                    </div>
+                                </div>
+
+                                <!-- 5 Key KPI Metric Cards -->
+                                <div class="quant-kpi-grid">
+                                    <div class="quant-kpi-card">
+                                        <span class="kpi-label">策略累積報酬率 (扣除手續稅費)</span>
+                                        <div class="kpi-value-row">
+                                            <span class="kpi-value" id="kpi-total-return">--%</span>
+                                            <span class="kpi-sub" id="kpi-benchmark-return">大盤持有: --%</span>
+                                        </div>
+                                    </div>
+                                    <div class="quant-kpi-card">
+                                        <span class="kpi-label">歷史交易勝率</span>
+                                        <div class="kpi-value-row">
+                                            <span class="kpi-value text-gold" id="kpi-win-rate">--%</span>
+                                            <span class="kpi-sub" id="kpi-win-loss-count">--勝 / --敗</span>
+                                        </div>
+                                    </div>
+                                    <div class="quant-kpi-card">
+                                        <span class="kpi-label">盈虧比 (Profit Factor)</span>
+                                        <div class="kpi-value-row">
+                                            <span class="kpi-value" id="kpi-profit-factor">--</span>
+                                            <span class="kpi-sub">總獲利 / 總虧損</span>
+                                        </div>
+                                    </div>
+                                    <div class="quant-kpi-card">
+                                        <span class="kpi-label">最大本金回撤 (MDD)</span>
+                                        <div class="kpi-value-row">
+                                            <span class="kpi-value text-red" id="kpi-mdd">--%</span>
+                                            <span class="kpi-sub">歷史最大回吐</span>
+                                        </div>
+                                    </div>
+                                    <div class="quant-kpi-card">
+                                        <span class="kpi-label">夏普比率 (Sharpe)</span>
+                                        <div class="kpi-value-row">
+                                            <span class="kpi-value text-cyan" id="kpi-sharpe">--</span>
+                                            <span class="kpi-sub">年化超額波動比</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Trade History Table -->
+                                <div class="quant-trades-section">
+                                    <div class="trades-title-row">
+                                        <div class="trades-title">
+                                            <span>📋 歷史模擬交易明細清單</span>
+                                            <span class="trades-count-badge" id="trades-count-badge">0 筆交易</span>
+                                        </div>
+                                        <span class="trades-rule-note">※ 已計入台股標準手續費 0.1425% (雙向) 與證交稅 0.3% (賣出)。</span>
+                                    </div>
+                                    <div class="table-responsive quant-table-wrap">
+                                        <table class="data-table quant-trades-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>進場日期</th>
+                                                    <th>進場價</th>
+                                                    <th>出場日期</th>
+                                                    <th>出場價</th>
+                                                    <th>成交股數</th>
+                                                    <th>交易獲利率</th>
+                                                    <th>淨損益 (NT$)</th>
+                                                    <th>出場理由</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="quant-trades-tbody">
+                                                <tr>
+                                                    <td colspan="8" class="text-center text-muted">無交易紀錄</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: 我的自選股盯盤 (Watchlist / Portfolio) -->
+            <section id="watchlist" class="tab-pane" aria-labelledby="tab-btn-watchlist">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>我的台股自選盯盤清單 (Watchlist Portfolio)</h2>
+                        <p class="section-subtitle">自由收藏關注股票，即時追蹤最新成交價、漲跌幅與快速設定到價警報</p>
+                    </div>
+                    <div class="section-actions">
+                        <button class="btn btn-secondary" onclick="renderWatchlistTable()">
+                            <span class="btn-icon">🔄</span> 刷新自選行情
+                        </button>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <div class="card-header border-gold">
+                        <div class="header-left">
+                            <span class="card-tag tag-gold">FAVORITES</span>
+                            <h3>自選股即時行情表</h3>
+                        </div>
+                        <span class="card-note" id="watchlist-count-text">共 0 檔自選標的</span>
+                    </div>
+                    <div class="table-container" id="watchlist-table-container">
+                        <div class="loading-state">目前自選股為空，可在個股研報頁點擊「⭐ 加入自選」！</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: 智慧到價警報 (Stock Notifier Engine) -->
+            <section id="alerts" class="tab-pane" aria-labelledby="tab-btn-alerts">
+                <div class="section-top-bar">
+                    <div class="section-title-wrap">
+                        <h2>智慧到價通知中心 (Stock Notifier Engine)</h2>
+                        <p class="section-subtitle">背景常駐守護線程：當標的價格達到設定門檻時，即刻透過 Gmail 自動推播告警郵件</p>
+                    </div>
+                    <div class="section-actions">
+                        <button class="btn btn-primary" id="btn-add-alert-main" onclick="openNewAlertModal()">
+                            <span class="btn-icon">＋</span> 新增監控標的
+                        </button>
+                        <button class="btn btn-primary-glow" id="btn-check-now" onclick="triggerImmediateAlertCheck()"
+                            title="立即連線抓取所有股票最新現價">
+                            <span class="btn-icon">⚡</span> 立即連線巡檢
+                        </button>
+                        <button class="btn btn-secondary" id="btn-open-settings" onclick="openSettingsModal()">
+                            <span class="btn-icon">⚙️</span> 調整通知參數
+                        </button>
+                        <button class="btn btn-outline" id="btn-test-email" onclick="sendTestEmail()">
+                            <span class="btn-icon">📧</span> 測試寄送 Email
+                        </button>
+                    </div>
+                </div>
+
+                <div class="notifier-overview-grid">
+                    <div class="overview-box">
+                        <div class="overview-title">通知接收信箱</div>
+                        <div class="overview-val" id="alert-cfg-email">未設定</div>
+                        <div class="overview-desc text-green" id="alert-cfg-status">✓ Gmail SMTP SSL 授權已就緒</div>
+                    </div>
+                    <div class="overview-box">
+                        <div class="overview-title">台灣開休市判定 (Workalendar)</div>
+                        <div class="overview-val" id="alert-mkt-title">判定中...</div>
+                        <div class="overview-desc" id="alert-mkt-reason">自動避開國定假日與非交易時段</div>
+                    </div>
+                    <div class="overview-box">
+                        <div class="overview-title">背景輪詢週期</div>
+                        <div class="overview-val" id="alert-interval-title">每 5 分鐘巡檢</div>
+                        <div class="overview-desc text-cyan" id="alert-cooldown-desc">冷卻間隔: 3小時</div>
+                    </div>
+                    <div class="overview-box">
+                        <div class="overview-title">目前監控中標的數</div>
+                        <div class="overview-val text-orange" id="alert-total-count">0 檔股票</div>
+                        <div class="overview-desc">支援台股 (上市櫃) 與美股</div>
+                    </div>
+                </div>
+
+                <div class="panel-card alerts-list-card">
+                    <div class="card-header border-orange">
+                        <div class="header-left">
+                            <span class="card-tag">RULES</span>
+                            <h3>目標價監控規則清單</h3>
+                        </div>
+                        <span class="card-note">即時比對現價與門檻差距，點擊「編輯」或條件標籤可隨時微調目標價</span>
+                    </div>
+                    <div class="table-container" id="alerts-table-container">
+                        <div class="loading-state">載入警報規則中...</div>
+                    </div>
+                </div>
+
+                <div class="panel-card alert-logs-card">
+                    <div class="card-header border-cyan">
+                        <div class="header-left">
+                            <span class="card-tag tag-cyan">LOGS</span>
+                            <h3>近期警報推播與系統事件日誌</h3>
+                        </div>
+                        <span class="card-note">記錄最新 100 筆觸發推播事件</span>
+                    </div>
+                    <div class="table-container" id="alert-logs-container">
+                        <div class="loading-state">載入推播日誌中...</div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Modal Dialog: Add / Edit Alert -->
+    <div class="modal-overlay" id="alert-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modal-title">◈ 新增目標價監控警報</h3>
+                <button class="modal-close-btn" onclick="closeAlertModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <form id="alert-form" onsubmit="handleAlertFormSubmit(event)">
+                    <input type="hidden" id="form-alert-id">
+                    <input type="hidden" id="form-base-price" value="0">
+
+                    <div class="form-row">
+                        <label for="form-symbol">股票代碼或中文名稱 (例如: 8299 或 群聯) *</label>
+                        <input type="text" id="form-symbol" placeholder="例如: 群聯, 8299, 2330, NVDA" required
+                            onblur="handleSymbolBlur(this.value)">
+                    </div>
+
+                    <div class="form-row">
+                        <label for="form-name">股票名稱 (選填，自動聯網帶出)</label>
+                        <input type="text" id="form-name" placeholder="例如: 群聯">
+                    </div>
+
+                    <div class="form-row-group">
+                        <div class="form-row">
+                            <label for="form-condition">觸發條件 *</label>
+                            <select id="form-condition">
+                                <option value=">">突破高於 (現價 ≥ 目標價)</option>
+                                <option value="<">跌破低於 (現價 ≤ 目標價)</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label for="form-target-price">目標觸發價 *</label>
+                            <input type="number" step="0.01" id="form-target-price" placeholder="例如: 2200.0" required>
+                        </div>
+                    </div>
+
+                    <!-- Quick Preset Buttons -->
+                    <div class="form-row" id="preset-row">
+                        <div class="quick-preset-bar">
+                            <span class="preset-label">以現價快速試算目標：</span>
+                            <button type="button" class="btn-preset" onclick="applyTargetPreset(0.03)">+3% 突破</button>
+                            <button type="button" class="btn-preset" onclick="applyTargetPreset(0.05)">+5% 突破</button>
+                            <button type="button" class="btn-preset" onclick="applyTargetPreset(0.10)">+10% 漲停</button>
+                            <button type="button" class="btn-preset" onclick="applyTargetPreset(-0.03)">-3% 回檔</button>
+                            <button type="button" class="btn-preset" onclick="applyTargetPreset(-0.05)">-5% 支撐</button>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <label for="form-note">自訂備註說明</label>
+                        <input type="text" id="form-note" placeholder="例如: 突破壓力位、支撐位加碼監控...">
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeAlertModal()">取消</button>
+                        <button type="submit" class="btn btn-primary" id="btn-save-alert">儲存並啟動監控</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Dialog: Notification Global Settings -->
+    <div class="modal-overlay" id="settings-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>⚙️ 調整到價通知全域參數</h3>
+                <button class="modal-close-btn" onclick="closeSettingsModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <form id="settings-form" onsubmit="handleSettingsFormSubmit(event)">
+                    <div class="form-row">
+                        <label for="cfg-email">接收警報信箱 (Gmail / 任何電子郵件) *</label>
+                        <input type="email" id="cfg-email" placeholder="例如: your_email@gmail.com" required>
+                    </div>
+
+                    <div class="form-row-group">
+                        <div class="form-row">
+                            <label for="cfg-interval">巡檢頻率 (檢查間隔) *</label>
+                            <select id="cfg-interval">
+                                <option value="1">每 1 分鐘 (高頻即時)</option>
+                                <option value="3">每 3 分鐘</option>
+                                <option value="5" selected>每 5 分鐘 (推薦標準)</option>
+                                <option value="10">每 10 分鐘</option>
+                                <option value="30">每 30 分鐘</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label for="cfg-cooldown">防洗信冷卻時間 *</label>
+                            <select id="cfg-cooldown">
+                                <option value="1">1 小時內不重複發送</option>
+                                <option value="3" selected>3 小時內不重複發送</option>
+                                <option value="6">6 小時內不重複發送</option>
+                                <option value="24">當日僅發送一次</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <label for="cfg-auto-pause">達標觸發後動作</label>
+                        <select id="cfg-auto-pause">
+                            <option value="true" selected>發信後自動暫停該規則 (推薦：避免盤中洗信，手動確認後再開啟)</option>
+                            <option value="false">持續監控 (冷卻時間過後若仍達標則再次推播)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-row">
+                        <label for="cfg-skip-market">開休市檢查模式</label>
+                        <select id="cfg-skip-market">
+                            <option value="false" selected>標準模式 (僅於台股交易時間 09:00 - 13:30 巡檢，避開休市)</option>
+                            <option value="true">全時模式 (略過開休市檢查，盤後及休假日亦持續運行測試)</option>
+                        </select>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" onclick="closeSettingsModal()">取消</button>
+                        <button type="submit" class="btn btn-primary" id="btn-save-settings">儲存偏好設定</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Dialog: Delete Confirmation -->
+    <div class="modal-overlay" id="delete-confirm-modal">
+        <div class="modal-card modal-confirm-card">
+            <div class="modal-header border-red">
+                <div class="header-left">
+                    <span class="card-tag tag-red">DELETE RULE</span>
+                    <h3>確認刪除警報規則</h3>
+                </div>
+                <button class="modal-close-btn" onclick="closeDeleteConfirmModal()">✕</button>
+            </div>
+            <div class="modal-body confirm-modal-body">
+                <div class="confirm-content-box">
+                    <div class="confirm-icon-wrap">🗑️</div>
+                    <div class="confirm-text-wrap">
+                        <p style="font-size: 0.95rem; color: var(--text-main); margin-bottom: 6px;">
+                            確定要刪除 <strong id="del-confirm-stock-name" class="text-orange">--</strong> 的目標價警報嗎？
+                        </p>
+                        <div id="del-confirm-rule-desc" class="confirm-rule-desc">--</div>
+                        <p class="confirm-sub-text">
+                            刪除後系統背景巡檢將立即停止對此標的之到價比對與推播發送。
+                        </p>
+                    </div>
+                </div>
+                <div class="modal-footer"
+                    style="padding-top: 14px; border-top: 1px solid var(--border-light); display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeDeleteConfirmModal()">取消返回</button>
+                    <button type="button" class="btn btn-danger" id="del-confirm-btn"
+                        onclick="executeDeleteAlert()">確認永久刪除</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- UI Templates -->
+    <template id="table-row-template">
+        <div class="data-row">
+            <span class="col-symbol"></span>
+            <span class="col-name"></span>
+            <span class="col-value"></span>
+            <button class="btn-mini-alert" title="以此股建立到價警報">🔔</button>
+        </div>
+    </template>
+
+    <template id="trending-row-template">
+        <div class="data-row trending-row">
+            <span class="col-rank"></span>
+            <div class="col-stock-info">
+                <span class="col-symbol"></span>
+                <span class="col-name"></span>
+            </div>
+            <span class="col-price"></span>
+            <span class="col-change"></span>
+            <span class="col-value"></span>
+            <button class="btn-mini-alert" title="以此股建立到價警報">🔔</button>
+        </div>
+    </template>
+
+    <script src="app.js?v=20261130-tidetable"></script>
+</body>
+
+</html>
