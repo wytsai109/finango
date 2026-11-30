@@ -45,9 +45,12 @@ except Exception:
 
 PORT = int(os.getenv("PORT", 8000))
 TW_TIMEZONE = timezone(timedelta(hours=8))
-ALERTS_FILE = os.path.join(os.path.dirname(__file__), "alerts.json")
-LOGS_FILE = os.path.join(os.path.dirname(__file__), "alert_logs.json")
-TW_STOCKS_FILE = os.path.join(os.path.dirname(__file__), "tw_stocks.json")
+IS_VERCEL = bool(os.getenv("VERCEL"))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = "/tmp" if IS_VERCEL else BASE_DIR
+ALERTS_FILE = os.path.join(DATA_DIR, "alerts.json")
+LOGS_FILE = os.path.join(DATA_DIR, "alert_logs.json")
+TW_STOCKS_FILE = os.path.join(BASE_DIR, "tw_stocks.json")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # TAIWAN STOCK DICTIONARY (AUTO RESOLUTION & SEARCH)
@@ -153,7 +156,7 @@ def search_tw_stocks(query_str, limit=10):
                 return matches
     return matches
 
-SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "alert_settings.json")
+SETTINGS_FILE = os.path.join(DATA_DIR, "alert_settings.json")
 
 def load_alert_settings():
     default_settings = {
@@ -531,10 +534,11 @@ def fetch_global_watchlist():
     return results
 
 def fetch_fred_csv_text(series_id):
-    """Fetches FRED CSV using Windows native curl.exe with timeout, fallback to urllib."""
+    """Fetches FRED CSV using curl (Windows/Linux) with timeout, fallback to urllib."""
     import subprocess
+    curl_bin = 'curl.exe' if os.name == 'nt' else 'curl'
     try:
-        cmd = ['curl.exe', '-s', '--max-time', '6', f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}']
+        cmd = [curl_bin, '-sL', '--max-time', '6', f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}']
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
         if res.returncode == 0 and res.stdout and len(res.stdout) > 20:
             return res.stdout
