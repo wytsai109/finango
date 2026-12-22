@@ -480,3 +480,4 @@ def build_comps_analysis(code, name="", market_type="TWSE"):
             "positioning": positioning,
         },
     }
+
