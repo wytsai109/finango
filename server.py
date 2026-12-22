@@ -230,6 +230,7 @@ CACHE = {
     "rankings": {},
     "tide": {"data": None, "timestamp": 0},
     "quant": {},
+    "comps": {},
     "fred": {"data": None, "timestamp": 0},
     "radar": {"data": None, "timestamp": 0}
 }
@@ -729,6 +730,7 @@ def fetch_single_quote(raw_symbol):
                 "market_cap": format_large_number(mkt_cap) if mkt_cap else "N/A",
                 "high_52w": info.get("fiftyTwoWeekHigh", "N/A"),
                 "low_52w": info.get("fiftyTwoWeekLow", "N/A"),
+                "fundamentals": get_fundamentals_snapshot(info),
                 "dcf": dcf_result,
                 "decision": decision
             }
@@ -794,6 +796,7 @@ def fetch_single_quote(raw_symbol):
                 "market_cap": mkt_cap,
                 "high_52w": high_52w,
                 "low_52w": low_52w,
+                "fundamentals": get_fundamentals_snapshot(info),
                 "dcf": dcf_result,
                 "decision": decision
             }
@@ -855,6 +858,7 @@ def fetch_single_quote(raw_symbol):
                     "market_cap": format_large_number(mkt_cap) if mkt_cap else "N/A",
                     "high_52w": info.get("fiftyTwoWeekHigh", "N/A"),
                     "low_52w": info.get("fiftyTwoWeekLow", "N/A"),
+                    "fundamentals": get_fundamentals_snapshot(info),
                     "dcf": dcf_result,
                     "decision": decision
                 }
@@ -970,44 +974,51 @@ def fetch_market_radar_cached():
     CACHE["radar"] = {"data": radar_data, "timestamp": now_ts}
     return radar_data
 
-def calculate_simple_dcf(info):
-    """DCF Intrinsic Fair Value calculation based on Bloomberg Terminal analytics module."""
+def get_fundamentals_snapshot(info):
     try:
-        fcf = info.get("freeCashflow") or info.get("operatingCashflow")
-        shares = info.get("sharesOutstanding")
-        current_price = info.get("currentPrice") or info.get("regularMarketPrice")
+        from valuation_engine import extract_fundamentals_snapshot
+        return extract_fundamentals_snapshot(info)
+    except Exception:
+        return {}
 
-        if not fcf or fcf <= 0 or not shares or not current_price:
-            return {"available": False, "note": "現金流數據不足或為負值，不適用 DCF 估值"}
+def fetch_comps_cached(raw_symbol):
+    """Fetches Comparable Company Analysis (Comps) with 10-minute cache."""
+    clean_sym = raw_symbol.strip()
+    now_ts = time.time()
+    cache_key = clean_sym.upper()
+    if "comps" in CACHE and cache_key in CACHE["comps"]:
+        item = CACHE["comps"][cache_key]
+        if now_ts - item["timestamp"] < 600:
+            return item["data"]
 
-        growth_rate = 0.08  # 8% projected growth
-        discount_rate = 0.09  # 9% discount rate
-        terminal_rate = 0.025  # 2.5% terminal growth
-        years = 5
+    resolved = resolve_tw_stock(clean_sym)
+    if resolved:
+        code, name, mkt = resolved
+    else:
+        stripped = clean_sym.upper().replace(".TW", "").replace(".TWO", "")
+        if stripped.isdigit():
+            code, name, mkt = stripped, stripped, "TWSE"
+        else:
+            code, name, mkt = clean_sym.upper(), clean_sym.upper(), "US"
 
-        pv_fcfs = 0.0
-        cf = fcf
-        for yr in range(1, years + 1):
-            cf *= (1 + growth_rate)
-            pv_fcfs += cf / ((1 + discount_rate) ** yr)
+    try:
+        from valuation_engine import build_comps_analysis
+        res = build_comps_analysis(code, name=name, market_type=mkt)
+    except Exception as e:
+        print(f"Error building comps for {raw_symbol}: {e}")
+        res = {"success": False, "message": str(e)}
 
-        terminal_val = (cf * (1 + terminal_rate)) / (discount_rate - terminal_rate)
-        pv_terminal = terminal_val / ((1 + discount_rate) ** years)
+    if "comps" not in CACHE:
+        CACHE["comps"] = {}
+    if res.get("success"):
+        CACHE["comps"][cache_key] = {"data": res, "timestamp": now_ts}
+    return res
 
-        enterprise_val = pv_fcfs + pv_terminal
-        net_debt = (info.get("totalDebt") or 0) - (info.get("totalCash") or 0)
-        equity_val = enterprise_val - net_debt
-        fair_value_per_share = round(equity_val / shares, 2)
-
-        margin_of_safety = round(((fair_value_per_share - current_price) / fair_value_per_share) * 100, 1)
-
-        return {
-            "available": True,
-            "fair_value": fair_value_per_share,
-            "current_price": current_price,
-            "margin_of_safety_pct": margin_of_safety,
-            "status": "低估 (具安全邊際)" if margin_of_safety > 15 else ("高估" if margin_of_safety < -15 else "合理區間")
-        }
+def calculate_simple_dcf(info):
+    """Institutional 5-Year DCF Valuation with 5x5 WACC x Terminal Growth Sensitivity Matrix."""
+    try:
+        from valuation_engine import calculate_institutional_dcf
+        return calculate_institutional_dcf(info)
     except Exception as e:
         return {"available": False, "note": f"估值模型計算異常: {str(e)}"}
 
@@ -1337,6 +1348,13 @@ class IntegratedServerHandler(SimpleHTTPRequestHandler):
         # 5.2 Market Radar API (Daily Top 5 Buy Picks & Sell Alerts)
         elif path == '/api/quant/radar':
             res = fetch_market_radar_cached()
+            self.send_json(200, res)
+            return
+
+        # 5.3 Institutional Comparable Company Analysis (Comps) API
+        elif path == '/api/valuation/comps':
+            sym = query.get('symbol', ['2330'])[0]
+            res = fetch_comps_cached(sym)
             self.send_json(200, res)
             return
 

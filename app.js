@@ -972,41 +972,15 @@ async function loadQuickQuote(symbol) {
             // Update Favorite Star Button
             updateFavoriteButtonState(q.symbol);
 
-            // Fill DCF Valuation
-            const dcf = q.dcf || {};
-            const fairValEl = document.getElementById('dcf-fair-val');
-            const safetyEl = document.getElementById('dcf-safety-margin');
-            const statusEl = document.getElementById('dcf-status-tag');
-
-            if (dcf.available) {
-                fairValEl.textContent = `$${formatNumber(dcf.fair_value, 2)}`;
-                const isSafe = dcf.margin_of_safety_pct > 0;
-                safetyEl.textContent = `${isSafe ? '+' : ''}${dcf.margin_of_safety_pct}%`;
-                safetyEl.className = `dcf-value ${isSafe ? 'text-green' : 'text-red'}`;
-
-                statusEl.textContent = dcf.status;
-                if (dcf.status.includes('低估')) {
-                    statusEl.className = 'dcf-status-badge text-green';
-                    statusEl.style.background = 'var(--color-up-bg)';
-                } else if (dcf.status.includes('高估')) {
-                    statusEl.className = 'dcf-status-badge text-red';
-                    statusEl.style.background = 'var(--color-down-bg)';
-                } else {
-                    statusEl.className = 'dcf-status-badge text-orange';
-                    statusEl.style.background = 'rgba(255, 153, 0, 0.15)';
-                }
-            } else {
-                fairValEl.textContent = '不適用';
-                safetyEl.textContent = '--';
-                statusEl.textContent = dcf.note || '數據未齊全';
-                statusEl.className = 'dcf-status-badge';
-            }
+            // Fill DCF Valuation & 5x5 Sensitivity Matrix
+            renderDCFValuation(q.dcf, q.price);
 
             // Render AI Decision & Action Price Card
             renderStockDecision(q.decision, q.price);
 
             loadHistoricalChart(symbol, state.chartPeriod);
             loadQuantBacktest(symbol, state.quantStrategy, state.quantPeriod);
+            loadCompsAnalysis(q.symbol || symbol);
         } else {
             showToast(`無法查詢標的「${symbol}」：${json.message || '查無資料'}`, 'error');
         }
@@ -2217,3 +2191,330 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }, 15000);
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INSTITUTIONAL DCF 5x5 SENSITIVITY, COMPS PEER ANALYSIS & MARKDOWN REPORT EXPORT
+// ─────────────────────────────────────────────────────────────────────────────
+function renderDCFValuation(dcfData, currentPrice) {
+    const dcf = dcfData || {};
+    const fairValEl = document.getElementById('dcf-fair-val');
+    const safetyEl = document.getElementById('dcf-safety-margin');
+    const statusEl = document.getElementById('dcf-status-tag');
+    const badgeEl = document.getElementById('dcf-assumptions-badge');
+    const rangeRow = document.getElementById('dcf-range-row');
+    const sensWrap = document.getElementById('dcf-sensitivity-wrap');
+    const sensTable = document.getElementById('dcf-sens-table');
+    const noteEl = document.getElementById('dcf-assumptions-note');
+
+    if (!fairValEl || !safetyEl || !statusEl) return;
+
+    if (dcf.available) {
+        fairValEl.textContent = `$${formatNumber(dcf.fair_value, 2)}`;
+        const isSafe = dcf.margin_of_safety_pct > 0;
+        safetyEl.textContent = `${isSafe ? '+' : ''}${dcf.margin_of_safety_pct}%`;
+        safetyEl.className = `dcf-value ${isSafe ? 'text-green' : 'text-red'}`;
+
+        statusEl.textContent = dcf.status;
+        if (dcf.status.includes('低估')) {
+            statusEl.className = 'dcf-status-badge text-green';
+            statusEl.style.background = 'var(--color-up-bg)';
+        } else if (dcf.status.includes('高估')) {
+            statusEl.className = 'dcf-status-badge text-red';
+            statusEl.style.background = 'var(--color-down-bg)';
+        } else {
+            statusEl.className = 'dcf-status-badge';
+            statusEl.style.background = 'var(--bg-inset)';
+            statusEl.style.color = 'var(--accent-amber)';
+        }
+
+        const a = dcf.assumptions || {};
+        if (badgeEl && a.wacc_pct) {
+            badgeEl.textContent = `5Y 成長 ${a.growth_rate_pct}% · WACC ${a.wacc_pct}% · g ${a.terminal_g_pct}%`;
+        }
+        if (noteEl && a.fcf_formatted) {
+            noteEl.textContent = `※ 基準假設：FCF ${a.fcf_formatted}、5年成長率 ${a.growth_rate_pct}%、WACC ${a.wacc_pct}%、永續成長率 ${a.terminal_g_pct}%、${a.net_debt_formatted}。`;
+        }
+
+        // Bear / Base / Bull range
+        if (rangeRow && dcf.range) {
+            rangeRow.style.display = 'grid';
+            const bearEl = document.getElementById('dcf-bear-val');
+            const baseEl = document.getElementById('dcf-base-val');
+            const bullEl = document.getElementById('dcf-bull-val');
+            if (bearEl) bearEl.textContent = dcf.range.bear ? `$${formatNumber(dcf.range.bear, 2)}` : '--';
+            if (baseEl) baseEl.textContent = dcf.range.base ? `$${formatNumber(dcf.range.base, 2)}` : '--';
+            if (bullEl) bullEl.textContent = dcf.range.bull ? `$${formatNumber(dcf.range.bull, 2)}` : '--';
+        }
+
+        // 5x5 Sensitivity Table
+        const sens = dcf.sensitivity;
+        if (sensWrap && sensTable && sens && sens.matrix && sens.matrix.length === 5) {
+            sensWrap.style.display = 'block';
+            const priceRef = Number(currentPrice) || Number(dcf.current_price) || 0;
+            let html = '<thead><tr><th class="sens-corner">WACC \\ g</th>';
+            sens.term_labels.forEach(gl => {
+                html += `<th>${gl}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            sens.matrix.forEach((row, rIdx) => {
+                html += `<tr><th>${sens.wacc_labels[rIdx]}</th>`;
+                row.forEach((val, cIdx) => {
+                    const isCenter = rIdx === 2 && cIdx === 2;
+                    let cls = '';
+                    if (isCenter) {
+                        cls = 'sens-base-cell';
+                    } else if (val != null && priceRef > 0) {
+                        cls = val >= priceRef ? 'sens-upside' : 'sens-downside';
+                    }
+                    const txt = val != null ? formatNumber(val, 1) : '--';
+                    html += `<td class="${cls}">${txt}</td>`;
+                });
+                html += '</tr>';
+            });
+            html += '</tbody>';
+            sensTable.innerHTML = html;
+        }
+    } else {
+        fairValEl.textContent = '不適用';
+        safetyEl.textContent = '--';
+        safetyEl.className = 'dcf-value';
+        statusEl.textContent = dcf.note || '數據未齊全';
+        statusEl.className = 'dcf-status-badge';
+        statusEl.style.background = 'var(--bg-inset)';
+        statusEl.style.color = 'var(--text-muted)';
+        if (badgeEl) badgeEl.textContent = '現金流數據不足';
+        if (rangeRow) rangeRow.style.display = 'none';
+        if (sensWrap) sensWrap.style.display = 'none';
+        if (noteEl) noteEl.textContent = `※ ${dcf.note || '自由現金流數據不足或為負值，不適用 DCF 折現模型。'}`;
+    }
+}
+
+async function loadCompsAnalysis(symbol) {
+    const tbody = document.getElementById('comps-table-tbody');
+    const badge = document.getElementById('comps-group-badge');
+    if (!tbody) return;
+
+    state.currentCompsData = null;
+    if (badge) badge.textContent = '抓取同業財務倍數中...';
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">正在平行抓取同業財務與估值倍數...</td></tr>';
+
+    try {
+        const res = await fetch(`/api/valuation/comps?symbol=${encodeURIComponent(symbol)}`);
+        const data = await res.json();
+        if (data.success) {
+            state.currentCompsData = data;
+            renderCompsAnalysis(data);
+        } else {
+            if (badge) badge.textContent = '無同業資料';
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted">${data.message || '暫無同業估值倍數資料'}</td></tr>`;
+        }
+    } catch (e) {
+        console.error('Error loading comps:', e);
+        if (badge) badge.textContent = '連線逾時';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">同業估值資料載入失敗</td></tr>';
+    }
+}
+
+function renderCompsAnalysis(data) {
+    const tbody = document.getElementById('comps-table-tbody');
+    const badge = document.getElementById('comps-group-badge');
+    const peEl = document.getElementById('comps-implied-pe');
+    const peSubEl = document.getElementById('comps-implied-pe-sub');
+    const pbEl = document.getElementById('comps-implied-pb');
+    const posEl = document.getElementById('comps-positioning');
+    const cntEl = document.getElementById('comps-peer-count');
+
+    if (!tbody) return;
+
+    const peerCount = (data.rows || []).filter(r => !r.is_target).length;
+    if (badge) badge.textContent = `${data.group_name || '同業群組'} (${peerCount} 檔同業)`;
+    if (cntEl) cntEl.textContent = `排除標的本身，採 ${peerCount} 檔同業中位數`;
+
+    const imp = data.implied || {};
+    if (peEl) {
+        peEl.textContent = imp.pe_price != null ? `$${formatNumber(imp.pe_price, 2)}` : '不適用';
+    }
+    if (peSubEl) {
+        if (imp.pe_upside_pct != null) {
+            const isUp = imp.pe_upside_pct >= 0;
+            peSubEl.textContent = `隱含空間 ${isUp ? '+' : ''}${imp.pe_upside_pct}%`;
+            peSubEl.className = `comps-implied-sub ${isUp ? 'text-green' : 'text-red'}`;
+        } else {
+            peSubEl.textContent = 'EPS 為負或缺失';
+            peSubEl.className = 'comps-implied-sub';
+        }
+    }
+    if (pbEl) {
+        pbEl.textContent = imp.pb_price != null ? `$${formatNumber(imp.pb_price, 2)}` : '不適用';
+    }
+    if (posEl) {
+        posEl.textContent = imp.positioning || '--';
+        if ((imp.positioning || '').includes('折價')) {
+            posEl.className = 'comps-implied-val text-green';
+        } else if ((imp.positioning || '').includes('溢價')) {
+            posEl.className = 'comps-implied-val text-red';
+        } else {
+            posEl.className = 'comps-implied-val';
+        }
+    }
+
+    const fmtMult = (v, suffix = 'x') => (v != null ? `${formatNumber(v, 1)}${suffix}` : '--');
+    const fmtPct = (v) => (v != null ? `${formatNumber(v, 1)}%` : '--');
+
+    let html = '';
+    (data.rows || []).forEach(r => {
+        const rowCls = r.is_target ? 'comps-target-row' : '';
+        const targetBadge = r.is_target ? '<span class="comps-target-pill">標的</span>' : '';
+        html += `
+            <tr class="${rowCls}">
+                <td>
+                    <button class="comps-peer-link" onclick="loadQuickQuote('${r.symbol}')">
+                        <span>${r.symbol} ${r.name}</span>${targetBadge}
+                    </button>
+                </td>
+                <td class="num-cell">$${formatNumber(r.price, 2)}</td>
+                <td class="num-cell">${r.market_cap || '--'}</td>
+                <td class="num-cell">${fmtMult(r.pe)}</td>
+                <td class="num-cell">${fmtMult(r.pb)}</td>
+                <td class="num-cell">${fmtMult(r.ev_ebitda)}</td>
+                <td class="num-cell">${fmtPct(r.roe_pct)}</td>
+                <td class="num-cell">${fmtPct(r.gross_margin_pct)}</td>
+                <td class="num-cell">${fmtPct(r.dividend_yield_pct)}</td>
+            </tr>
+        `;
+    });
+
+    const med = data.peer_median || {};
+    const avg = data.peer_mean || {};
+    html += `
+        <tr class="comps-stat-row">
+            <td>同業中位數 (Peer Median)</td>
+            <td class="num-cell">--</td>
+            <td class="num-cell">--</td>
+            <td class="num-cell">${fmtMult(med.pe)}</td>
+            <td class="num-cell">${fmtMult(med.pb)}</td>
+            <td class="num-cell">${fmtMult(med.ev_ebitda)}</td>
+            <td class="num-cell">${fmtPct(med.roe_pct)}</td>
+            <td class="num-cell">${fmtPct(med.gross_margin_pct)}</td>
+            <td class="num-cell">${fmtPct(med.dividend_yield_pct)}</td>
+        </tr>
+        <tr class="comps-stat-row">
+            <td>同業平均 (Peer Mean)</td>
+            <td class="num-cell">--</td>
+            <td class="num-cell">--</td>
+            <td class="num-cell">${fmtMult(avg.pe)}</td>
+            <td class="num-cell">${fmtMult(avg.pb)}</td>
+            <td class="num-cell">${fmtMult(avg.ev_ebitda)}</td>
+            <td class="num-cell">${fmtPct(avg.roe_pct)}</td>
+            <td class="num-cell">${fmtPct(avg.gross_margin_pct)}</td>
+            <td class="num-cell">${fmtPct(avg.dividend_yield_pct)}</td>
+        </tr>
+    `;
+
+    tbody.innerHTML = html;
+}
+
+function exportResearchMarkdown() {
+    const q = state.currentQuoteData;
+    if (!q) {
+        showToast('請先查詢一檔個股再匯出研報', 'error');
+        return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const dec = q.decision || {};
+    const dcf = q.dcf || {};
+    const fund = q.fundamentals || {};
+    const comps = state.currentCompsData;
+
+    const lines = [];
+    lines.push(`# ${q.name} (${q.symbol}) — 機構級個股研報摘要`);
+    lines.push(`> 產出日期：${today} ｜ 來源：Finango Equity & Quant Desk ｜ 市場：${q.market_type || q.market}`);
+    lines.push('');
+    lines.push('## 1. 即時行情與基本面快照');
+    lines.push('| 指標 | 數值 | 指標 | 數值 |');
+    lines.push('| :--- | ---: | :--- | ---: |');
+    lines.push(`| 最新成交價 | $${formatNumber(q.price, 2)} | 漲跌幅 | ${(q.change >= 0 ? '+' : '')}${formatNumber(q.change, 2)} (${(q.change_pct >= 0 ? '+' : '')}${formatNumber(q.change_pct, 2)}%) |`);
+    lines.push(`| 總市值 | ${q.market_cap || 'N/A'} | 52 週區間 | ${q.low_52w} ~ ${q.high_52w} |`);
+    lines.push(`| 本益比 (P/E) | ${q.pe || 'N/A'} | 股價淨值比 (P/B) | ${fund.pb != null ? fund.pb + 'x' : 'N/A'} |`);
+    lines.push(`| EV/EBITDA | ${fund.ev_ebitda != null ? fund.ev_ebitda + 'x' : 'N/A'} | ROE | ${fund.roe_pct != null ? fund.roe_pct + '%' : 'N/A'} |`);
+    lines.push(`| 毛利率 | ${fund.gross_margin_pct != null ? fund.gross_margin_pct + '%' : 'N/A'} | 現金殖利率 | ${fund.dividend_yield_pct != null ? fund.dividend_yield_pct + '%' : 'N/A'} |`);
+    lines.push('');
+
+    if (dec.available) {
+        lines.push('## 2. 多因子量化決策與操作點位');
+        lines.push(`- **綜合評級**：${dec.rating}（量化評分：**${dec.score} / 100**）`);
+        lines.push(`- **操作建議**：${dec.action_plan || '--'}`);
+        lines.push(`- **建議進場價**：$${formatNumber(dec.entry_price, 2)} ｜ **目標停利價**：$${formatNumber(dec.target_price, 2)} ｜ **紀律停損價**：$${formatNumber(dec.stop_loss, 2)} ｜ **風險報酬比**：${dec.risk_reward_ratio || '--'}`);
+        if (dec.reasons && dec.reasons.length) {
+            lines.push('- **核心依據**：');
+            dec.reasons.forEach(r => lines.push(`  - ${r}`));
+        }
+        lines.push('');
+    }
+
+    lines.push('## 3. DCF 現金流折現與敏感度估值');
+    if (dcf.available) {
+        const a = dcf.assumptions || {};
+        lines.push(`- **基準公允價 (Base)**：$${formatNumber(dcf.fair_value, 2)}（安全邊際：${dcf.margin_of_safety_pct > 0 ? '+' : ''}${dcf.margin_of_safety_pct}%，結論：**${dcf.status}**）`);
+        if (dcf.range) {
+            lines.push(`- **估值區間**：Bear $${formatNumber(dcf.range.bear, 2)} ～ Base $${formatNumber(dcf.range.base, 2)} ～ Bull $${formatNumber(dcf.range.bull, 2)}`);
+        }
+        if (a.wacc_pct) {
+            lines.push(`- **核心假設**：FCF ${a.fcf_formatted}、5Y 成長率 ${a.growth_rate_pct}%、WACC ${a.wacc_pct}%、永續成長率 ${a.terminal_g_pct}%、${a.net_debt_formatted}`);
+        }
+        if (dcf.sensitivity && dcf.sensitivity.matrix) {
+            lines.push('');
+            lines.push('| WACC \\\\ g | ' + dcf.sensitivity.term_labels.join(' | ') + ' |');
+            lines.push('| :--- | ' + dcf.sensitivity.term_labels.map(() => '---:').join(' | ') + ' |');
+            dcf.sensitivity.matrix.forEach((row, rIdx) => {
+                const cells = row.map((v, cIdx) => {
+                    const txt = v != null ? `$${formatNumber(v, 1)}` : '--';
+                    return (rIdx === 2 && cIdx === 2) ? `**${txt}**` : txt;
+                });
+                lines.push(`| ${dcf.sensitivity.wacc_labels[rIdx]} | ${cells.join(' | ')} |`);
+            });
+        }
+    } else {
+        lines.push(`- ${dcf.note || '自由現金流數據不足，不適用 DCF 折現模型。'}`);
+    }
+    lines.push('');
+
+    if (comps && comps.success) {
+        const imp = comps.implied || {};
+        lines.push(`## 4. 同業估值比較表 (${comps.group_name})`);
+        lines.push(`- **相對定位**：${imp.positioning || '--'} ｜ **同業中位數 P/E 隱含價**：${imp.pe_price != null ? '$' + formatNumber(imp.pe_price, 2) : 'N/A'} ｜ **同業中位數 P/B 隱含價**：${imp.pb_price != null ? '$' + formatNumber(imp.pb_price, 2) : 'N/A'}`);
+        lines.push('');
+        lines.push('| 標的 | 現價 | 總市值 | P/E | P/B | EV/EBITDA | ROE | 毛利率 | 殖利率 |');
+        lines.push('| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+        const fm = (v, s = 'x') => (v != null ? `${formatNumber(v, 1)}${s}` : '--');
+        const fp = (v) => (v != null ? `${formatNumber(v, 1)}%` : '--');
+        (comps.rows || []).forEach(r => {
+            const label = r.is_target ? `**${r.symbol} ${r.name}**` : `${r.symbol} ${r.name}`;
+            lines.push(`| ${label} | $${formatNumber(r.price, 2)} | ${r.market_cap} | ${fm(r.pe)} | ${fm(r.pb)} | ${fm(r.ev_ebitda)} | ${fp(r.roe_pct)} | ${fp(r.gross_margin_pct)} | ${fp(r.dividend_yield_pct)} |`);
+        });
+        const med = comps.peer_median || {};
+        lines.push(`| **同業中位數** | -- | -- | **${fm(med.pe)}** | **${fm(med.pb)}** | **${fm(med.ev_ebitda)}** | **${fp(med.roe_pct)}** | **${fp(med.gross_margin_pct)}** | **${fp(med.dividend_yield_pct)}** |`);
+        lines.push('');
+    }
+
+    lines.push('---');
+    lines.push('*免責聲明：本報告由 Finango 自動化數據模型產出，僅供投資研究與模型參考，不構成任何買賣建議。*');
+
+    const mdContent = lines.join('\n');
+    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Finango_研報_${q.symbol}_${today}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(mdContent).catch(() => { });
+    }
+    showToast(`已匯出「${q.symbol} ${q.name}」機構研報 (.md) 並複製到剪貼簿`, 'success');
+}

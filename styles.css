@@ -3955,3 +3955,243 @@ textarea::placeholder {
         scroll-behavior: auto !important;
     }
 }
+
+/* 11. Institutional Valuation Modules (DCF Sensitivity, Comps Peer Table & Report Export) */
+.btn-export-report {
+    background: var(--bg-inset);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.btn-export-report:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-amber);
+    color: var(--accent-amber);
+}
+
+.dcf-range-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.dcf-range-item {
+    background: var(--bg-inset);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.dcf-range-item.is-base {
+    background: rgba(154, 103, 31, 0.08);
+    border-color: var(--accent-amber);
+}
+
+.dcf-range-label {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    font-weight: 600;
+}
+
+.dcf-range-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.dcf-range-item.is-base .dcf-range-val {
+    color: var(--accent-amber);
+}
+
+.dcf-sensitivity-wrap {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+}
+
+.dcf-sens-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dcf-sens-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.dcf-sens-legend {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+}
+
+.dcf-sens-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+}
+
+.dcf-sens-table th,
+.dcf-sens-table td {
+    border: 1px solid var(--border-color);
+    padding: 5px 6px;
+    text-align: right;
+}
+
+.dcf-sens-table th {
+    background: var(--bg-inset);
+    color: var(--text-muted);
+    font-weight: 600;
+    text-align: center;
+}
+
+.dcf-sens-table th.sens-corner {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+}
+
+.dcf-sens-table td.sens-base-cell {
+    background: rgba(154, 103, 31, 0.14);
+    border: 1.5px solid var(--accent-amber);
+    color: var(--accent-amber);
+    font-weight: 800;
+}
+
+.dcf-sens-table td.sens-upside {
+    color: var(--color-up);
+}
+
+.dcf-sens-table td.sens-downside {
+    color: var(--color-down);
+}
+
+/* Comps Peer Comparison Card */
+.comps-card {
+    margin-top: 16px;
+}
+
+.comps-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.comps-implied-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+.comps-implied-item {
+    background: var(--bg-inset);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.comps-implied-label {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    font-weight: 600;
+}
+
+.comps-implied-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.comps-implied-sub {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+
+.comps-table {
+    font-variant-numeric: tabular-nums;
+}
+
+.comps-table th,
+.comps-table td {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+}
+
+.comps-table td.num-cell {
+    text-align: right;
+    font-family: var(--font-mono);
+}
+
+.comps-table tr.comps-target-row {
+    background: rgba(154, 103, 31, 0.08);
+    font-weight: 700;
+}
+
+.comps-table tr.comps-stat-row {
+    background: var(--bg-inset);
+    font-weight: 700;
+    color: var(--text-main);
+    border-top: 1.5px solid var(--border-color);
+}
+
+.comps-peer-link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--text-main);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.comps-peer-link:hover {
+    color: var(--accent-amber);
+    text-decoration: underline;
+}
+
+.comps-target-pill {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--accent-amber);
+    color: #ffffff;
+}
+
+@media (max-width: 768px) {
+    .comps-implied-grid,
+    .dcf-range-row {
+        grid-template-columns: 1fr;
+    }
+}

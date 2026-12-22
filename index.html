@@ -545,6 +545,10 @@
                                         onclick="openAlertModalForCurrent()">
                                         <span class="btn-icon">🔔</span> 設為警報
                                     </button>
+                                    <button class="btn btn-export-report" id="btn-export-research"
+                                        onclick="exportResearchMarkdown()" title="匯出結構化機構研報 (Markdown)">
+                                        <span class="btn-icon">📄</span> 匯出研報
+                                    </button>
                                 </div>
                             </div>
 
@@ -747,18 +751,19 @@
                             </div>
                         </div>
 
-                        <!-- DCF Valuation Model (Bloomberg Analytics) -->
+                        <!-- DCF Valuation Model (Institutional 5x5 Sensitivity) -->
                         <div class="panel-card dcf-card">
                             <div class="card-header border-gold">
                                 <div class="header-left">
-                                    <span class="card-tag tag-gold">VALUATION</span>
-                                    <h3>DCF 內在現金流折現估值模型</h3>
+                                    <span class="card-tag tag-gold">DCF MODEL</span>
+                                    <h3>DCF 現金流折現與敏感度估值</h3>
                                 </div>
+                                <span class="card-note" id="dcf-assumptions-badge">5Y FCF · WACC 9.0%</span>
                             </div>
                             <div class="dcf-content" id="q-dcf-box">
                                 <div class="dcf-stat-row">
                                     <div class="dcf-stat-col">
-                                        <span class="dcf-sublabel">模型估算合理公允價</span>
+                                        <span class="dcf-sublabel">基準合理公允價 (Base)</span>
                                         <div class="dcf-value" id="dcf-fair-val">計算中...</div>
                                     </div>
                                     <div class="dcf-stat-col">
@@ -770,7 +775,35 @@
                                         <div class="dcf-status-badge" id="dcf-status-tag">--</div>
                                     </div>
                                 </div>
-                                <p class="dcf-disclaimer">※ 基於自由現金流 (FCF) 5年投影、8%預期成長率與9%折現率之現金流折現定價模型。</p>
+
+                                <!-- Bear / Base / Bull Valuation Range -->
+                                <div class="dcf-range-row" id="dcf-range-row" style="display: none;">
+                                    <div class="dcf-range-item">
+                                        <span class="dcf-range-label">保守估值 (Bear)</span>
+                                        <span class="dcf-range-val" id="dcf-bear-val">--</span>
+                                    </div>
+                                    <div class="dcf-range-item is-base">
+                                        <span class="dcf-range-label">基準估值 (Base)</span>
+                                        <span class="dcf-range-val" id="dcf-base-val">--</span>
+                                    </div>
+                                    <div class="dcf-range-item">
+                                        <span class="dcf-range-label">樂觀估值 (Bull)</span>
+                                        <span class="dcf-range-val" id="dcf-bull-val">--</span>
+                                    </div>
+                                </div>
+
+                                <!-- 5x5 WACC vs Terminal Growth Sensitivity Table -->
+                                <div class="dcf-sensitivity-wrap" id="dcf-sensitivity-wrap" style="display: none;">
+                                    <div class="dcf-sens-header">
+                                        <span class="dcf-sens-title">WACC × 永續成長率 (g) 敏感度矩陣</span>
+                                        <span class="dcf-sens-legend">框選格為基準假設 (Base Case)</span>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="dcf-sens-table" id="dcf-sens-table"></table>
+                                    </div>
+                                </div>
+
+                                <p class="dcf-disclaimer" id="dcf-assumptions-note">※ 基於自由現金流 (FCF) 5 年投影、WACC 9.0% 與永續成長率 2.5% 之機構現金流折現模型。</p>
                             </div>
                         </div>
                     </div>
@@ -926,6 +959,60 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Comparable Company Analysis (Comps Peer Valuation) -->
+                        <div class="panel-card comps-card" id="comps-valuation-card">
+                            <div class="card-header">
+                                <div class="header-left">
+                                    <span class="card-tag">COMPS</span>
+                                    <h3>同業估值比較表 (Comparable Company Analysis)</h3>
+                                </div>
+                                <span class="card-note" id="comps-group-badge">載入同業群組中...</span>
+                            </div>
+                            <div class="comps-body">
+                                <!-- Implied Valuation Summary Strip -->
+                                <div class="comps-implied-grid" id="comps-implied-grid">
+                                    <div class="comps-implied-item">
+                                        <span class="comps-implied-label">同業中位數 P/E 隱含價</span>
+                                        <span class="comps-implied-val" id="comps-implied-pe">--</span>
+                                        <span class="comps-implied-sub" id="comps-implied-pe-sub">計算中</span>
+                                    </div>
+                                    <div class="comps-implied-item">
+                                        <span class="comps-implied-label">同業中位數 P/B 隱含價</span>
+                                        <span class="comps-implied-val" id="comps-implied-pb">--</span>
+                                        <span class="comps-implied-sub">淨值倍數參考</span>
+                                    </div>
+                                    <div class="comps-implied-item">
+                                        <span class="comps-implied-label">相對同業估值定位</span>
+                                        <span class="comps-implied-val" id="comps-positioning">--</span>
+                                        <span class="comps-implied-sub" id="comps-peer-count">排除自身計算中位數</span>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive">
+                                    <table class="data-table comps-table">
+                                        <thead>
+                                            <tr>
+                                                <th>標的</th>
+                                                <th class="text-right">現價</th>
+                                                <th class="text-right">總市值</th>
+                                                <th class="text-right">P/E</th>
+                                                <th class="text-right">P/B</th>
+                                                <th class="text-right">EV/EBITDA</th>
+                                                <th class="text-right">ROE</th>
+                                                <th class="text-right">毛利率</th>
+                                                <th class="text-right">殖利率</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="comps-table-tbody">
+                                            <tr>
+                                                <td colspan="9" class="text-center text-muted">正在抓取同業財務倍數數據...</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
